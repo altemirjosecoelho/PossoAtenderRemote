@@ -33,5 +33,5 @@ Cada release trará, além do instalador, o código-fonte completo já com as al
 ## Licença
 
 [AGPL-3.0](LICENSE), a mesma do RustDesk. Este projeto é uma obra derivada do RustDesk,
-© Purslane Ltd. e colaboradores. "RustDesk" é marca dos seus titulares; este projeto não é
+© dos seus autores e colaboradores. "RustDesk" é marca dos seus titulares; este projeto não é
 afiliado nem endossado por eles.
