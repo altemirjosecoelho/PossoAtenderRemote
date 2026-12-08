@@ -1,0 +1,243 @@
+name: Build Windows
+
+# Prova de build: RustDesk (tag em UPSTREAM) + patches/, Windows x64, sem assinatura.
+# Os passos seguem o job build-for-windows-flutter de
+# .github/workflows/flutter-build.yml do upstream. Ao trocar a tag em UPSTREAM,
+# conferir as versões abaixo com as do workflow dessa tag.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - UPSTREAM
+      - patches/**
+      - scripts/**
+      - .github/workflows/build-windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.75"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  BRIDGE_FLUTTER_VERSION: "3.22.3"
+  CARGO_EXPAND_VERSION: "1.0.95"
+  FLUTTER_RUST_BRIDGE_VERSION: "1.80.1"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  VCPKG_TRIPLET: x64-windows-static
+  TARGET: x86_64-pc-windows-msvc
+
+jobs:
+  bridge:
+    name: Ponte Flutter/Rust
+    runs-on: ubuntu-22.04
+    outputs:
+      upstream: ${{ steps.upstream.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Ler UPSTREAM
+        id: upstream
+        run: echo "tag=$(sed -n 's/^rustdesk=//p' UPSTREAM)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout do upstream
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ steps.upstream.outputs.tag }}
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Aplicar patches
+        run: scripts/apply-patches.sh upstream
+
+      - name: Código-fonte correspondente (AGPL)
+        run: tar --exclude-vcs -czf PossoAtenderRemote-source.tar.gz upstream
+
+      - name: Publicar código-fonte
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: PossoAtenderRemote-source
+          path: PossoAtenderRemote-source.tar.gz
+          if-no-files-found: error
+
+      - name: Dependências
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y clang cmake curl gcc git g++ libclang-dev libgtk-3-dev llvm-dev nasm ninja-build pkg-config wget
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: x86_64-unknown-linux-gnu
+          components: rustfmt
+
+      - name: Flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.BRIDGE_FLUTTER_VERSION }}
+
+      - name: Cache do gerador da ponte
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          path: |
+            ~/.cargo/bin/cargo-expand
+            ~/.cargo/bin/flutter_rust_bridge_codegen
+          key: bridge-tools-${{ env.RUST_VERSION }}-${{ env.CARGO_EXPAND_VERSION }}-${{ env.FLUTTER_RUST_BRIDGE_VERSION }}
+
+      - name: Gerar a ponte
+        working-directory: upstream
+        run: |
+          [ -x ~/.cargo/bin/cargo-expand ] || cargo install cargo-expand --version ${{ env.CARGO_EXPAND_VERSION }} --locked
+          [ -x ~/.cargo/bin/flutter_rust_bridge_codegen ] || cargo install flutter_rust_bridge_codegen --version ${{ env.FLUTTER_RUST_BRIDGE_VERSION }} --features "uuid" --locked
+          sed -i -e 's/extended_text: 14.0.0/extended_text: 13.0.0/g' flutter/pubspec.yaml
+          git apply .github/patches/flutter_3.22_bridge_pubspec.lock.diff
+          pushd flutter && flutter pub get --enforce-lockfile && popd
+          ~/.cargo/bin/flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/macos/Runner/bridge_generated.h
+
+      - name: Publicar a ponte
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bridge
+          if-no-files-found: error
+          path: |
+            upstream/src/bridge_generated.rs
+            upstream/src/bridge_generated.io.rs
+            upstream/flutter/lib/generated_bridge.dart
+            upstream/flutter/lib/generated_bridge.freezed.dart
+
+  windows:
+    name: Windows x64
+    needs: bridge
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout do upstream
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: rustdesk/rustdesk
+          ref: ${{ needs.bridge.outputs.upstream }}
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Aplicar patches
+        shell: bash
+        run: scripts/apply-patches.sh upstream
+
+      - name: Restaurar a ponte
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge
+          path: upstream
+
+      - name: LLVM e Clang
+        uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
+        with:
+          version: ${{ env.LLVM_VERSION }}
+
+      - name: Flutter
+        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: x64
+
+      # https://github.com/flutter/flutter/issues/155685
+      - name: Motor Flutter do RustDesk
+        run: |
+          flutter precache --windows
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile windows-x64-release.zip
+          if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
+          Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
+          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+
+      - name: Patch do Flutter
+        shell: bash
+        run: |
+          cp upstream/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff "$(dirname "$(dirname "$(which flutter)")")"
+          cd "$(dirname "$(dirname "$(which flutter)")")"
+          git apply flutter_3.24.4_dropdown_menu_enableFilter.diff
+
+      - name: Pacotes Flutter
+        working-directory: upstream/flutter
+        run: flutter pub get --enforce-lockfile
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ env.TARGET }}
+          components: rustfmt
+
+      - name: vcpkg
+        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
+        with:
+          vcpkgDirectory: C:\vcpkg
+          vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
+          doNotCache: true
+
+      - name: Cache das dependências vcpkg
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3
+        with:
+          path: C:\vcpkg\installed
+          key: vcpkg-${{ env.VCPKG_TRIPLET }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('upstream/vcpkg.json', 'upstream/res/vcpkg/**') }}
+
+      - name: Dependências vcpkg
+        working-directory: upstream
+        shell: bash
+        env:
+          VCPKG_BINARY_SOURCES: clear
+          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.VCPKG_TRIPLET }}
+        run: |
+          if ! "$VCPKG_ROOT/vcpkg" install --triplet "$VCPKG_TRIPLET" --x-install-root="$VCPKG_ROOT/installed"; then
+            find "${VCPKG_ROOT}/" -name "*.log" | while read -r log; do
+              echo "$log:"; echo "======"; cat "$log"; echo "======"
+            done
+            exit 1
+          fi
+
+      - name: Compilar
+        working-directory: upstream
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+          mv ./flutter/build/windows/x64/runner/Release ../PossoAtenderRemote
+
+      - name: Driver de tela virtual
+        run: |
+          Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
+          if ((Get-FileHash usbmmidd_v2.zip -Algorithm SHA256).Hash -ne '629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51') { throw 'usbmmidd_v2.zip: SHA-256 mismatch' }
+          Expand-Archive usbmmidd_v2.zip -DestinationPath .
+          Remove-Item -Path usbmmidd_v2\Win32 -Recurse
+          Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
+          mv -Force .\usbmmidd_v2 ./PossoAtenderRemote
+
+      - name: Conferir nome e versão
+        shell: bash
+        run: |
+          ls -la PossoAtenderRemote
+          grep -c "rd.possoatender.com" PossoAtenderRemote/librustdesk.dll
+          grep -c "PossoAtenderRemote" PossoAtenderRemote/librustdesk.dll
+
+      - name: Publicar o programa (sem assinatura)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: PossoAtenderRemote-windows-x64-sem-assinatura
+          path: PossoAtenderRemote
+          if-no-files-found: error

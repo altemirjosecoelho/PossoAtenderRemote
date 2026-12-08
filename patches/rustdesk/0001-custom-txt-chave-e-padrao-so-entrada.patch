@@ -1,0 +1,116 @@
+diff --git a/src/common.rs b/src/common.rs
+index 12916ab..ec4194b 100644
+--- a/src/common.rs
++++ b/src/common.rs
+@@ -1317,7 +1317,8 @@ fn get_api_server_(api: String, custom: String) -> String {
+             return format!("http://{}", s);
+         }
+     }
+-    "https://admin.rustdesk.com".to_owned()
++    // PossoAtenderRemote: sem servidor de API (nao usamos o da RustDesk)
++    "".to_owned()
+ }
+ 
+ #[inline]
+@@ -2516,14 +2517,24 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
+ }
+ 
+ pub fn load_custom_client() {
++    // PossoAtenderRemote: sem custom.txt com assinatura valida o programa so
++    // recebe conexoes. O modo tecnico vem de um custom.txt assinado sem conn-type.
++    if !load_custom_client_file() {
++        config::HARD_SETTINGS
++            .write()
++            .unwrap()
++            .insert("conn-type".to_owned(), "incoming".to_owned());
++    }
++}
++
++fn load_custom_client_file() -> bool {
+     #[cfg(debug_assertions)]
+     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
+-        read_custom_client(data.trim());
+-        return;
++        return read_custom_client(data.trim());
+     }
+     let Some(path) = std::env::current_exe().map_or(None, |x| x.parent().map(|x| x.to_path_buf()))
+     else {
+-        return;
++        return false;
+     };
+     #[cfg(target_os = "macos")]
+     let path = path.join("../Resources");
+@@ -2531,10 +2542,11 @@ pub fn load_custom_client() {
+     if path.is_file() {
+         let Ok(data) = std::fs::read_to_string(&path) else {
+             log::error!("Failed to read custom client config");
+-            return;
++            return false;
+         };
+-        read_custom_client(&data.trim());
++        return read_custom_client(&data.trim());
+     }
++    false
+ }
+ 
+ fn read_custom_client_advanced_settings(
+@@ -2613,26 +2625,29 @@ pub fn get_dst_align_rgba() -> usize {
+     1
+ }
+ 
+-pub fn read_custom_client(config: &str) {
++/// Devolve `true` quando o conteudo tem assinatura valida e foi aplicado.
++pub fn read_custom_client(config: &str) -> bool {
+     let Ok(data) = decode64(config) else {
+         log::error!("Failed to decode custom client config");
+-        return;
++        return false;
+     };
+-    const KEY: &str = "5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM=";
++    const KEY: &str = "FI24t3EHi8+0B2gqxNycE9woFXvIi+xpDjH7LvMEf/g=";
+     let Some(pk) = get_rs_pk(KEY) else {
+         log::error!("Failed to parse public key of custom client");
+-        return;
++        return false;
+     };
+     let Ok(data) = sign::verify(&data, &pk) else {
+         log::error!("Failed to dec custom client config");
+-        return;
++        return false;
+     };
+     let Ok(mut data) =
+         serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
+     else {
+         log::error!("Failed to parse custom client config");
+-        return;
++        return false;
+     };
++    // Um arquivo valido decide o modo: limpa o padrao "so entrada" de uma carga anterior
++    config::HARD_SETTINGS.write().unwrap().remove("conn-type");
+ 
+     if let Some(app_name) = data.remove("app-name") {
+         if let Some(app_name) = app_name.as_str() {
+@@ -2684,6 +2699,7 @@ pub fn read_custom_client(config: &str) {
+                 .insert(k, v.to_owned());
+         };
+     }
++    true
+ }
+ 
+ #[inline]
+diff --git a/src/flutter_ffi.rs b/src/flutter_ffi.rs
+index dd48213..afc0d28 100644
+--- a/src/flutter_ffi.rs
++++ b/src/flutter_ffi.rs
+@@ -50,10 +50,8 @@ fn initialize(app_dir: &str, custom_client_config: &str) {
+         *config::APP_DIR.write().unwrap() = app_dir.to_owned();
+     }
+     // core_main's load_custom_client does not work for flutter since it is only applied to its load_library in main.c
+-    if custom_client_config.is_empty() {
++    if custom_client_config.is_empty() || !crate::read_custom_client(custom_client_config) {
+         crate::load_custom_client();
+-    } else {
+-        crate::read_custom_client(custom_client_config);
+     }
+     #[cfg(target_os = "android")]
+     {
