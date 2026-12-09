@@ -1,0 +1,58 @@
+diff --git a/flutter/lib/desktop/pages/desktop_home_page.dart b/flutter/lib/desktop/pages/desktop_home_page.dart
+index 71e3ede..429a52c 100644
+--- a/flutter/lib/desktop/pages/desktop_home_page.dart
++++ b/flutter/lib/desktop/pages/desktop_home_page.dart
+@@ -283,6 +283,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+         value: gFFI.serverModel,
+         child: Consumer<ServerModel>(
+           builder: (context, model, child) {
++            // PossoAtenderRemote: com aprovação só por clique não existe senha.
++            if (model.approveMode == 'click') return const Offstage();
+             return buildPasswordBoard2(context, model);
+           },
+         ));
+@@ -412,7 +414,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
+           ),
+           if (!isOutgoingOnly)
+             Text(
+-              translate("desk_tip"),
++              translate(bind.mainGetOptionSync(key: kOptionApproveMode) ==
++                      'click'
++                  ? "desk_tip_click"
++                  : "desk_tip"),
+               overflow: TextOverflow.clip,
+               style: Theme.of(context).textTheme.bodySmall,
+             ),
+diff --git a/src/lang/en.rs b/src/lang/en.rs
+index 306ee6a..97d78c7 100644
+--- a/src/lang/en.rs
++++ b/src/lang/en.rs
+@@ -296,5 +296,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("wayland-drm-tip", "For unattended access on Wayland, try DRM screen capture, or use X11 if it does not work."),
+         ("login-wayland-drm-tip", "To access the Wayland login screen, try DRM screen capture or switch it to X11."),
+         ("unicode-input-tip", "Capture Unicode text sent by tools such as KeePassXC Auto-Type. Requires input source 1."),
++        ("desk_tip_click", "Your desktop can be accessed with this ID. Every connection has to be accepted on this computer."),
+     ].iter().cloned().collect();
+ }
+diff --git a/src/lang/pt_BR.rs b/src/lang/pt_BR.rs
+index 71595d1..dcc4876 100644
+--- a/src/lang/pt_BR.rs
++++ b/src/lang/pt_BR.rs
+@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("Enable Unicode input", "Habilitar entrada Unicode"),
+         ("unicode-input-tip", "Captura texto Unicode enviado por ferramentas como o KeePassXC Auto-Type. Requer a fonte de entrada 1."),
+         ("Remote terminal access requires an active desktop session", "O acesso remoto ao terminal requer uma sessão ativa da área de trabalho"),
++        ("desk_tip_click", "Seu computador pode ser acessado com este ID. Cada conexão precisa ser aceita neste computador."),
+     ].iter().cloned().collect();
+ }
+diff --git a/src/lang/pt_PT.rs b/src/lang/pt_PT.rs
+index 9d6d853..f9b27a1 100644
+--- a/src/lang/pt_PT.rs
++++ b/src/lang/pt_PT.rs
+@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("Enable Unicode input", "Ativar entrada Unicode"),
+         ("unicode-input-tip", "Captura texto Unicode enviado por ferramentas como o KeePassXC Auto-Type. Requer a fonte de entrada 1."),
+         ("Remote terminal access requires an active desktop session", "O acesso remoto ao terminal requer uma sessão ativa do ambiente de trabalho"),
++        ("desk_tip_click", "O seu computador pode ser acedido com este ID. Cada ligação tem de ser aceite neste computador."),
+     ].iter().cloned().collect();
+ }
