@@ -1,0 +1,4 @@
+build/
+icons/
+installer/dist/
+*.exe

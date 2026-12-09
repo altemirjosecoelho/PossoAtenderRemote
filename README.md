@@ -3,8 +3,8 @@
 Cliente de acesso remoto do [PossoAtender](https://possoatender.com), baseado no
 [RustDesk](https://github.com/rustdesk/rustdesk).
 
-> **Estado:** prova de build. Os patches e o pipeline de Windows estão publicados; ainda não há
-> instalador nem binários assinados.
+> **Estado:** em desenvolvimento. O pipeline já gera o programa e o instalador para Windows,
+> ainda **sem assinatura de código** e sem release publicado.
 
 ## O que é
 
@@ -24,11 +24,12 @@ com um conjunto pequeno de alterações aplicado por cima:
 |---|---|
 | `UPSTREAM` | Versão do RustDesk usada como base |
 | `patches/` | Alterações aplicadas sobre o código do RustDesk |
-| `branding/` | Ícones e imagens |
+| `branding/` | Ícone de origem (SVG) |
 | `helper/` | Programa auxiliar de instalação e ativação (Go) |
 | `installer/` | Script do instalador (Inno Setup) |
 | `keys/` | Chaves **públicas** usadas pelo programa |
-| `scripts/apply-patches.sh` | Aplica `patches/` sobre uma cópia do RustDesk |
+| `VERSION` | Versão do instalador e do auxiliar |
+| `scripts/` | Aplicar os patches, gerar os ícones e aplicar a marca |
 | `.github/workflows/build-windows.yml` | Compila o programa para Windows x64 |
 
 ## Como compilar

@@ -1,5 +1,5 @@
 diff --git a/src/common.rs b/src/common.rs
-index 12916ab..ec4194b 100644
+index 12916ab..e1cb272 100644
 --- a/src/common.rs
 +++ b/src/common.rs
 @@ -1317,7 +1317,8 @@ fn get_api_server_(api: String, custom: String) -> String {
@@ -12,17 +12,22 @@ index 12916ab..ec4194b 100644
  }
  
  #[inline]
-@@ -2516,14 +2517,24 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
+@@ -2516,14 +2517,29 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
  }
  
  pub fn load_custom_client() {
 +    // PossoAtenderRemote: sem custom.txt com assinatura valida o programa so
-+    // recebe conexoes. O modo tecnico vem de um custom.txt assinado sem conn-type.
++    // recebe conexoes, e cada uma precisa do clique de quem esta na maquina.
++    // O modo tecnico vem de um custom.txt assinado sem conn-type.
 +    if !load_custom_client_file() {
 +        config::HARD_SETTINGS
 +            .write()
 +            .unwrap()
 +            .insert("conn-type".to_owned(), "incoming".to_owned());
++        config::OVERWRITE_SETTINGS
++            .write()
++            .unwrap()
++            .insert("approve-mode".to_owned(), "click".to_owned());
 +    }
 +}
 +
@@ -40,7 +45,7 @@ index 12916ab..ec4194b 100644
      };
      #[cfg(target_os = "macos")]
      let path = path.join("../Resources");
-@@ -2531,10 +2542,11 @@ pub fn load_custom_client() {
+@@ -2531,10 +2547,11 @@ pub fn load_custom_client() {
      if path.is_file() {
          let Ok(data) = std::fs::read_to_string(&path) else {
              log::error!("Failed to read custom client config");
@@ -54,7 +59,7 @@ index 12916ab..ec4194b 100644
  }
  
  fn read_custom_client_advanced_settings(
-@@ -2613,26 +2625,29 @@ pub fn get_dst_align_rgba() -> usize {
+@@ -2613,26 +2630,29 @@ pub fn get_dst_align_rgba() -> usize {
      1
  }
  
@@ -90,7 +95,7 @@ index 12916ab..ec4194b 100644
  
      if let Some(app_name) = data.remove("app-name") {
          if let Some(app_name) = app_name.as_str() {
-@@ -2684,6 +2699,7 @@ pub fn read_custom_client(config: &str) {
+@@ -2684,6 +2704,7 @@ pub fn read_custom_client(config: &str) {
                  .insert(k, v.to_owned());
          };
      }

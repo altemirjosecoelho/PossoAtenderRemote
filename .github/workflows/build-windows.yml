@@ -1,6 +1,7 @@
 name: Build Windows
 
-# Prova de build: RustDesk (tag em UPSTREAM) + patches/, Windows x64, sem assinatura.
+# RustDesk (tag em UPSTREAM) + patches/ + branding/, auxiliar Go e instalador
+# Inno Setup. Windows x64, ainda sem assinatura de código.
 # Os passos seguem o job build-for-windows-flutter de
 # .github/workflows/flutter-build.yml do upstream. Ao trocar a tag em UPSTREAM,
 # conferir as versões abaixo com as do workflow dessa tag.
@@ -11,8 +12,12 @@ on:
     branches: [main]
     paths:
       - UPSTREAM
+      - VERSION
       - patches/**
       - scripts/**
+      - branding/**
+      - helper/**
+      - installer/**
       - .github/workflows/build-windows.yml
 
 permissions:
@@ -74,7 +79,17 @@ jobs:
       - name: Dependências
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y clang cmake curl gcc git g++ libclang-dev libgtk-3-dev llvm-dev nasm ninja-build pkg-config wget
+          sudo apt-get install -y librsvg2-bin imagemagick clang cmake curl gcc git g++ libclang-dev libgtk-3-dev llvm-dev nasm ninja-build pkg-config wget
+
+      - name: Gerar ícones
+        run: scripts/make-icons.sh icons
+
+      - name: Publicar ícones
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: icons
+          path: icons
+          if-no-files-found: error
 
       - name: Rust
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
@@ -140,6 +155,16 @@ jobs:
       - name: Aplicar patches
         shell: bash
         run: scripts/apply-patches.sh upstream
+
+      - name: Baixar ícones
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: icons
+          path: icons
+
+      - name: Aplicar a marca
+        shell: bash
+        run: scripts/apply-branding.sh icons upstream
 
       - name: Restaurar a ponte
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -217,7 +242,10 @@ jobs:
         working-directory: upstream
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
-          mv ./flutter/build/windows/x64/runner/Release ../PossoAtenderRemote
+          New-Item -ItemType Directory -Force ../build | Out-Null
+          mv ./flutter/build/windows/x64/runner/Release ../build/client
+          # A instalação do programa espera o executável com o nome do aplicativo
+          mv ../build/client/rustdesk.exe ../build/client/PossoAtenderRemote.exe
 
       - name: Driver de tela virtual
         run: |
@@ -226,18 +254,56 @@ jobs:
           Expand-Archive usbmmidd_v2.zip -DestinationPath .
           Remove-Item -Path usbmmidd_v2\Win32 -Recurse
           Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
-          mv -Force .\usbmmidd_v2 ./PossoAtenderRemote
+          mv -Force .\usbmmidd_v2 ./build/client
 
-      - name: Conferir nome e versão
+      - name: Conferir o programa
         shell: bash
         run: |
-          ls -la PossoAtenderRemote
-          grep -c "rd.possoatender.com" PossoAtenderRemote/librustdesk.dll
-          grep -c "PossoAtenderRemote" PossoAtenderRemote/librustdesk.dll
+          ls -la build/client
+          grep -c "rd.possoatender.com" build/client/librustdesk.dll
+          grep -c "PossoAtenderRemote" build/client/librustdesk.dll
+          test -f build/client/data/flutter_assets/assets/icon.ico
+
+      - name: Go
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: helper/go.mod
+          cache: false
+
+      - name: Auxiliar
+        working-directory: helper
+        shell: bash
+        env:
+          PAR_API_URL: ${{ vars.PAR_API_URL }}
+        run: |
+          test -n "$PAR_API_URL" || { echo "::error::defina a variável PAR_API_URL do repositório"; exit 1; }
+          version="$(tr -d '[:space:]' < ../VERSION)"
+          echo "PAR_VERSION=$version" >> "$GITHUB_ENV"
+          go vet ./...
+          go test ./...
+          CGO_ENABLED=0 go build -trimpath \
+            -ldflags "-s -w -X main.Version=$version+${GITHUB_SHA::7} -X main.APIURL=$PAR_API_URL" \
+            -o ../build/PossoAtenderRemoteHelper.exe ./cmd/helper
+          cp ../icons/icon.ico ../build/icon.ico
+
+      - name: Instalador
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$env:PAR_VERSION" "/DBuildDir=..\build" installer\PossoAtenderRemoteSetup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC falhou" }
+          Get-FileHash installer\dist\*.exe -Algorithm SHA256 | Format-List
+
+      - name: Publicar o instalador (sem assinatura)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: PossoAtenderRemoteSetup-sem-assinatura
+          path: installer/dist/*.exe
+          if-no-files-found: error
 
       - name: Publicar o programa (sem assinatura)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: PossoAtenderRemote-windows-x64-sem-assinatura
-          path: PossoAtenderRemote
+          path: build/client
           if-no-files-found: error

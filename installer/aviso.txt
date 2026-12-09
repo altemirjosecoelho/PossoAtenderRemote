@@ -1,0 +1,22 @@
+﻿PossoAtenderRemote - acesso remoto do PossoAtender
+
+O que este programa faz
+
+  Permite que o seu suporte veja e controle este computador pela internet,
+  para ajudar você.
+
+O que você precisa saber
+
+  - Ninguém entra sem a sua autorização: a cada acesso aparece um aviso na
+    tela e você precisa clicar em Aceitar.
+  - O programa mostra um número (ID). Informe esse número ao seu suporte.
+  - Para remover, use "Adicionar ou remover programas" do Windows e escolha
+    PossoAtenderRemote.
+
+Software livre
+
+  O PossoAtenderRemote é baseado no RustDesk e distribuído sob a licença
+  AGPL-3.0. O código-fonte completo está em
+  https://github.com/altemirjosecoelho/PossoAtenderRemote
+  "RustDesk" é marca dos seus titulares; este programa não é afiliado nem
+  endossado por eles.

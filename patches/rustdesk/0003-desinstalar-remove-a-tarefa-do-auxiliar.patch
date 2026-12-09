@@ -1,0 +1,12 @@
+diff --git a/src/platform/windows.rs b/src/platform/windows.rs
+index ade1629..3ac8dad 100644
+--- a/src/platform/windows.rs
++++ b/src/platform/windows.rs
+@@ -1895,6 +1895,7 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
+     reg delete HKEY_CLASSES_ROOT\\.{ext} /f
+     reg delete HKEY_CLASSES_ROOT\\{ext} /f
+     netsh advfirewall firewall delete rule name=\"{app_name} Service\"
++    schtasks /Delete /TN \"{app_name} Check\" /F
+     ",
+         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
+     ))
