@@ -71,6 +71,10 @@ func firstEnv(names ...string) string {
 type State struct {
 	RustdeskID   string `json:"rustdeskId,omitempty"`
 	InstallToken string `json:"installToken,omitempty"`
+	// ServerURL: endereço que o servidor mandou usar no lugar do do build
+	// (resposta do registo). Vazio = endereço do build. Existe para o
+	// produto poder mudar de endereço sem reinstalar as máquinas.
+	ServerURL string `json:"serverUrl,omitempty"`
 
 	// Modo técnico: vazio = modo cliente.
 	ActivationToken string `json:"activationToken,omitempty"`

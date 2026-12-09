@@ -9,7 +9,7 @@
 ;  ("Adicionar ou remover programas"), por isso este instalador não cria uma.
 ;
 ;  Silencioso: PossoAtenderRemoteSetup.exe /VERYSILENT
-;  Compilar:   ISCC /DAppVersion=0.3.0 /DBuildDir=..\build installer\PossoAtenderRemoteSetup.iss
+;  Compilar:   ISCC /DAppVersion=0.4.0 /DBuildDir=..\build installer\PossoAtenderRemoteSetup.iss
 ;  BuildDir contém: client\ (programa compilado), PossoAtenderRemoteHelper.exe, icon.ico
 ; =============================================================================
 

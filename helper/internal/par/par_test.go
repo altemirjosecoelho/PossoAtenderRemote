@@ -3,6 +3,8 @@ package par
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +37,7 @@ func (f *fakeRunner) ran(prefix string) bool {
 type fakeServer struct {
 	registered  []RegisterRequest
 	registerErr error
+	moveTo      string
 	activation  *Activation
 	activateErr error
 	activated   []ActivateRequest
@@ -43,9 +46,12 @@ type fakeServer struct {
 	checks      int
 }
 
-func (f *fakeServer) Register(_ context.Context, in RegisterRequest) (string, error) {
+func (f *fakeServer) Register(_ context.Context, in RegisterRequest) (*Registration, error) {
 	f.registered = append(f.registered, in)
-	return "install-token", f.registerErr
+	if f.registerErr != nil {
+		return nil, f.registerErr
+	}
+	return &Registration{InstallToken: "install-token", APIURL: f.moveTo}, nil
 }
 
 func (f *fakeServer) Activate(_ context.Context, in ActivateRequest) (*Activation, error) {
@@ -333,5 +339,41 @@ func TestActivateFromProgramSparesCallerWindow(t *testing.T) {
 	}
 	if !f.runner.ran("sc stop "+AppName) || !f.runner.ran("sc start "+AppName) {
 		t.Fatal("serviço não reiniciado")
+	}
+}
+
+func TestRegisterFollowsServerMove(t *testing.T) {
+	f := newFixture(t, true)
+	state := State{RustdeskID: "123456789"}
+
+	f.server.moveTo = "http://inseguro.example"
+	must(t, Register(context.Background(), f.env, &state))
+	if state.ServerURL != "" {
+		t.Fatalf("aceitou endereço sem https: %q", state.ServerURL)
+	}
+
+	f.server.moveTo = "https://novo.example/"
+	must(t, Register(context.Background(), f.env, &state))
+	if state.ServerURL != "https://novo.example" || state.InstallToken != "install-token" {
+		t.Fatalf("estado inesperado: %+v", state)
+	}
+}
+
+func TestClientFallsBackToBuildAddress(t *testing.T) {
+	build := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"installToken":"tok"}`))
+	}))
+	defer build.Close()
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close() // endereço que não responde
+
+	c := NewClient(dead.URL)
+	if _, err := c.Register(context.Background(), RegisterRequest{RustdeskID: "1"}); !errors.Is(err, ErrOffline) {
+		t.Fatalf("sem fallback devia ficar offline, veio %v", err)
+	}
+	c.Fallback = build.URL
+	res, err := c.Register(context.Background(), RegisterRequest{RustdeskID: "1"})
+	if err != nil || res.InstallToken != "tok" {
+		t.Fatalf("fallback não usado: %+v %v", res, err)
 	}
 }

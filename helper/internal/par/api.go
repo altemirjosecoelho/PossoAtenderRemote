@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -34,7 +35,7 @@ var ErrOffline = &UserError{"Sem ligação ao servidor do PossoAtender. Verifiqu
 
 // Server é a parte do backend que o auxiliar usa (trocável nos testes).
 type Server interface {
-	Register(ctx context.Context, in RegisterRequest) (string, error)
+	Register(ctx context.Context, in RegisterRequest) (*Registration, error)
 	Activate(ctx context.Context, in ActivateRequest) (*Activation, error)
 	Check(ctx context.Context, token string) (*CheckResult, error)
 }
@@ -46,6 +47,13 @@ type RegisterRequest struct {
 	OSInfo       string `json:"osInfo,omitempty"`
 	AppVersion   string `json:"appVersion,omitempty"`
 	InstallToken string `json:"installToken,omitempty"`
+}
+
+// Registration é a resposta do registo. APIURL, quando vem, é o endereço
+// que o servidor manda esta instalação passar a usar (ver State.ServerURL).
+type Registration struct {
+	InstallToken string `json:"installToken"`
+	APIURL       string `json:"apiUrl,omitempty"`
 }
 
 // ActivateRequest espelha ActivateRemoteTechnicianDto.
@@ -76,7 +84,10 @@ type CheckResult struct {
 // Client fala com os endpoints públicos /remote-access do backend.
 type Client struct {
 	BaseURL string
-	HTTP    *http.Client
+	// Fallback é o endereço do build, tentado quando BaseURL (um endereço
+	// que o servidor mandou usar) não responde.
+	Fallback string
+	HTTP     *http.Client
 }
 
 func NewClient(baseURL string) *Client {
@@ -87,11 +98,19 @@ func NewClient(baseURL string) *Client {
 }
 
 func (c *Client) post(ctx context.Context, path string, body, out any) error {
+	err := c.postTo(ctx, c.BaseURL, path, body, out)
+	if errors.Is(err, ErrOffline) && c.Fallback != "" && c.Fallback != c.BaseURL {
+		return c.postTo(ctx, c.Fallback, path, body, out)
+	}
+	return err
+}
+
+func (c *Client) postTo(ctx context.Context, base, path string, body, out any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+path, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
@@ -129,14 +148,22 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 }
 
 // Register regista (ou atualiza) esta instalação e devolve o seu token.
-func (c *Client) Register(ctx context.Context, in RegisterRequest) (string, error) {
-	var out struct {
-		InstallToken string `json:"installToken"`
-	}
+func (c *Client) Register(ctx context.Context, in RegisterRequest) (*Registration, error) {
+	var out Registration
 	if err := c.post(ctx, "/remote-access/installations", in, &out); err != nil {
-		return "", err
+		return nil, err
 	}
-	return out.InstallToken, nil
+	return &out, nil
+}
+
+// NormalizeServerURL aceita só https com host, sem credenciais, e devolve o
+// endereço sem barra final; "" quando não serve.
+func NormalizeServerURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	return strings.TrimRight(u.String(), "/")
 }
 
 // Activate troca a chave gerada no painel pelo modo técnico.

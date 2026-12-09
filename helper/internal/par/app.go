@@ -138,7 +138,7 @@ func Register(ctx context.Context, env Env, state *State) error {
 	if state.RustdeskID == "" {
 		return errors.New("sem ID para registar")
 	}
-	token, err := env.Server.Register(ctx, RegisterRequest{
+	res, err := env.Server.Register(ctx, RegisterRequest{
 		RustdeskID:   state.RustdeskID,
 		Hostname:     hostname(),
 		OSInfo:       osInfo(ctx, env),
@@ -148,7 +148,15 @@ func Register(ctx context.Context, env Env, state *State) error {
 	if err != nil {
 		return err
 	}
-	state.InstallToken = token
+	state.InstallToken = res.InstallToken
+	if res.APIURL != "" {
+		if next := NormalizeServerURL(res.APIURL); next == "" {
+			env.Logf("endereço novo ignorado (inválido): %q", res.APIURL)
+		} else if next != state.ServerURL {
+			env.Logf("servidor passa a ser %s", next)
+			state.ServerURL = next
+		}
+	}
 	return nil
 }
 

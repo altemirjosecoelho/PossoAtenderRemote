@@ -59,13 +59,18 @@ func newEnv(server string) (par.Env, func()) {
 		log = f
 		closeLog = func() { f.Close() }
 	}
-	if server == "" {
-		server = APIURL
+	// --server (testes) > endereço que o servidor mandou usar > endereço do build
+	client := par.NewClient(APIURL)
+	if server != "" {
+		client = par.NewClient(server)
+	} else if moved := par.NormalizeServerURL(par.LoadState(paths).ServerURL); moved != "" {
+		client = par.NewClient(moved)
+		client.Fallback = par.NewClient(APIURL).BaseURL
 	}
 	return par.Env{
 		Runner:  par.ExecRunner{},
 		Paths:   paths,
-		Server:  par.NewClient(server),
+		Server:  client,
 		Sleep:   time.Sleep,
 		Now:     time.Now,
 		Version: Version,
