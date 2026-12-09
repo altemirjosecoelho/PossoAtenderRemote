@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -110,6 +111,12 @@ func osInfo(ctx context.Context, env Env) string {
 // RestartApp reinicia o serviço e fecha as janelas abertas, para o programa
 // reler o custom.txt (o modo é decidido ao iniciar).
 func RestartApp(ctx context.Context, env Env) {
+	restartApp(ctx, env, 0)
+}
+
+// restartApp poupa o processo `keepPID` (a janela que pediu a ativação e
+// espera o resultado; ela mesma reabre depois). 0 fecha todos.
+func restartApp(ctx context.Context, env Env, keepPID int) {
 	run := func(name string, args ...string) {
 		if out, err := env.Runner.Run(ctx, 30*time.Second, name, args...); err != nil {
 			env.Logf("%s %s: %v %s", name, strings.Join(args, " "), err, out)
@@ -117,7 +124,12 @@ func RestartApp(ctx context.Context, env Env) {
 	}
 	run("sc", "stop", AppName)
 	env.Sleep(2 * time.Second)
-	run("taskkill", "/F", "/IM", AppName+".exe")
+	if keepPID > 0 {
+		run("taskkill", "/F", "/FI", "IMAGENAME eq "+AppName+".exe",
+			"/FI", "PID ne "+strconv.Itoa(keepPID))
+	} else {
+		run("taskkill", "/F", "/IM", AppName+".exe")
+	}
 	run("sc", "start", AppName)
 }
 
@@ -144,8 +156,9 @@ func writeCustom(env Env, content string) error {
 	return os.WriteFile(env.Paths.CustomTxt(), []byte(content), 0o644)
 }
 
-// Activate troca a chave pelo modo técnico, grava o custom.txt e reinicia o programa.
-func Activate(ctx context.Context, env Env, state *State, key string) error {
+// Activate troca a chave pelo modo técnico, grava o custom.txt e reinicia o
+// programa. `keepPID` > 0 poupa esse processo no reinício (ver restartApp).
+func Activate(ctx context.Context, env Env, state *State, key string, keepPID int) error {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return &UserError{"Informe a chave de técnico."}
@@ -181,7 +194,7 @@ func Activate(ctx context.Context, env Env, state *State, key string) error {
 		return err
 	}
 	env.Logf("modo técnico ativado (%s, %s)", act.CompanyName, act.UserName)
-	RestartApp(ctx, env)
+	restartApp(ctx, env, keepPID)
 	return nil
 }
 

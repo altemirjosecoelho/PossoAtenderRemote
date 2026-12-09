@@ -13,7 +13,9 @@ Um único instalador para Windows:
 - **Modo cliente** (padrão): o computador só recebe conexões. Mostra um ID, e cada acesso
   precisa ser autorizado com um clique por quem está na máquina.
 - **Modo técnico**: liberado com uma chave gerada no painel do PossoAtender, permite
-  conectar a outras máquinas.
+  conectar a outras máquinas. A chave é digitada dentro do programa (menu ⋮ ao lado do
+  ID → Configurações → Geral → Modo técnico); o Windows pede permissão de administrador
+  e o programa reinicia já no modo técnico. O instalador não pede chave.
 
 ## Como este repositório é organizado
 

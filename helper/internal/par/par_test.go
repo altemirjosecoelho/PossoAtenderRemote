@@ -314,3 +314,24 @@ func TestReinstallKeepsTechnician(t *testing.T) {
 		t.Fatal("reinstalação não deve gastar outra chave")
 	}
 }
+
+func TestActivateFromProgramSparesCallerWindow(t *testing.T) {
+	f := newFixture(t, true)
+	state := State{RustdeskID: "123456789"}
+	must(t, Activate(context.Background(), f.env, &state, "ABCD-EFGH", 4321))
+
+	raw, err := os.ReadFile(f.env.Paths.CustomTxt())
+	if err != nil || string(raw) != "SIGNED" {
+		t.Fatalf("custom.txt = %q (%v)", raw, err)
+	}
+	want := "taskkill /F /FI IMAGENAME eq " + AppName + ".exe /FI PID ne 4321"
+	if !f.runner.ran(want) {
+		t.Fatalf("a janela que pediu a ativação não foi poupada: %v", f.runner.calls)
+	}
+	if f.runner.ran("taskkill /F /IM") {
+		t.Fatal("fechou todos os processos, inclusive quem espera o resultado")
+	}
+	if !f.runner.ran("sc stop "+AppName) || !f.runner.ran("sc start "+AppName) {
+		t.Fatal("serviço não reiniciado")
+	}
+}

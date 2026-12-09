@@ -3,12 +3,13 @@
 ;
 ;  Este script só mostra as telas e extrai os arquivos para uma pasta
 ;  temporária. Quem instala é o PossoAtenderRemoteHelper.exe (pasta helper/):
-;  chama a instalação silenciosa do próprio programa, regista o ID no servidor
-;  e, com chave, ativa o modo técnico. A desinstalação é a do programa
+;  chama a instalação silenciosa do próprio programa e regista o ID no servidor.
+;  O modo técnico é ativado depois, dentro do programa (Configurações, Geral,
+;  Modo técnico), não aqui. A desinstalação é a do programa
 ;  ("Adicionar ou remover programas"), por isso este instalador não cria uma.
 ;
-;  Silencioso: PossoAtenderRemoteSetup.exe /VERYSILENT [/KEY=ABCD-EFGH]
-;  Compilar:   ISCC /DAppVersion=0.2.0 /DBuildDir=..\build installer\PossoAtenderRemoteSetup.iss
+;  Silencioso: PossoAtenderRemoteSetup.exe /VERYSILENT
+;  Compilar:   ISCC /DAppVersion=0.3.0 /DBuildDir=..\build installer\PossoAtenderRemoteSetup.iss
 ;  BuildDir contém: client\ (programa compilado), PossoAtenderRemoteHelper.exe, icon.ico
 ; =============================================================================
 
@@ -61,7 +62,6 @@ Filename: "{commonpf64}\{#AppName}\{#AppName}.exe"; Description: "Abrir o PossoA
 
 [Code]
 var
-  KeyPage: TInputQueryWizardPage;
   ResultFile: String;
   InstallOk: Boolean;
   ResultId, ResultMessage: String;
@@ -75,16 +75,6 @@ end;
 procedure InitializeWizard;
 begin
   ResultFile := ExpandConstant('{tmp}\result.ini');
-  KeyPage := CreateInputQueryPage(
-    wpInfoBefore,
-    'Você é do suporte técnico?',
-    'Se você é cliente, deixe em branco e clique em Avançar.',
-    'Só quem presta suporte precisa de chave: ela libera a conexão a outros computadores. ' +
-    'A chave é gerada no painel do PossoAtender (Máquinas remotas, Meu computador), ' +
-    'vale 30 minutos e serve uma única vez.'
-  );
-  KeyPage.Add('Chave de técnico (opcional):', False);
-  KeyPage.Values[0] := ExpandConstant('{param:KEY|}');
 end;
 
 { ID em grupos de três, como o programa mostra. }
@@ -99,7 +89,7 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var ResultCode: Integer; Params, Key: String;
+var ResultCode: Integer; Params: String;
 begin
   if CurStep <> ssPostInstall then Exit;
 
@@ -108,8 +98,6 @@ begin
   DeleteFile(ResultFile);
 
   Params := 'install --source "' + ExpandConstant('{tmp}\client') + '" --result "' + ResultFile + '"';
-  Key := Trim(KeyPage.Values[0]);
-  if Key <> '' then Params := Params + ' --key "' + Key + '"';
 
   InstallOk := Exec(ExpandConstant('{tmp}\{#HelperExe}'), Params, '', SW_HIDE,
     ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
@@ -145,7 +133,7 @@ begin
     Text := '';
   end;
   if ResultTechnician then
-    Text := Text + #13#10 + #13#10 + 'Modo técnico ativado: este computador pode conectar a outros.'
+    Text := Text + #13#10 + #13#10 + 'O modo técnico continua ativo: este computador pode conectar a outros.'
   else
     Text := Text + #13#10 + #13#10 +
       'Ninguém entra sem a sua autorização: a cada acesso aparece um aviso na tela ' +

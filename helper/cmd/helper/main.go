@@ -141,6 +141,7 @@ func cmdInstall(args []string) int {
 func cmdActivate(args []string) int {
 	fs := flag.NewFlagSet("activate", flag.ExitOnError)
 	key := fs.String("key", "", "chave de técnico")
+	keepPID := fs.Int("keep-pid", 0, "processo do programa a não fechar no reinício (quem pediu a ativação)")
 	result := fs.String("result", "", "arquivo INI com o resultado")
 	server := fs.String("server", "", "URL do backend (por omissão, a do build)")
 	_ = fs.Parse(args)
@@ -154,7 +155,7 @@ func cmdActivate(args []string) int {
 	if state.RustdeskID == "" {
 		state.RustdeskID = par.ReadID(ctx, env, 1)
 	}
-	if err := par.Activate(ctx, env, &state, *key); err != nil {
+	if err := par.Activate(ctx, env, &state, *key, *keepPID); err != nil {
 		env.Logf("ativação falhou: %v", err)
 		fmt.Fprintln(os.Stderr, par.UserMessage(err))
 		writeResult(*result, map[string]string{"ok": "0", "message": par.UserMessage(err)})

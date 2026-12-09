@@ -107,7 +107,7 @@ func Install(ctx context.Context, env Env, p InstallParams) (*InstallResult, err
 	}
 
 	if p.Key != "" {
-		if err := Activate(ctx, env, &state, p.Key); err != nil {
+		if err := Activate(ctx, env, &state, p.Key, 0); err != nil {
 			env.Logf("ativação falhou: %v", err)
 			res.Message = "Instalado em modo cliente. A chave de técnico não foi aceita: " + UserMessage(err)
 		}

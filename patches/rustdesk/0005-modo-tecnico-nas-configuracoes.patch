@@ -1,0 +1,266 @@
+diff --git a/flutter/lib/desktop/pages/desktop_setting_page.dart b/flutter/lib/desktop/pages/desktop_setting_page.dart
+index 77d445f..5525343 100644
+--- a/flutter/lib/desktop/pages/desktop_setting_page.dart
++++ b/flutter/lib/desktop/pages/desktop_setting_page.dart
+@@ -396,6 +396,82 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
+ 
+ //#region pages
+ 
++/// PossoAtenderRemote: ativa o modo técnico com a chave gerada no painel.
++/// O auxiliar (com elevação) grava o custom.txt; o modo só muda ao reiniciar.
++class _TechnicianCard extends StatefulWidget {
++  const _TechnicianCard({Key? key}) : super(key: key);
++
++  @override
++  State<_TechnicianCard> createState() => _TechnicianCardState();
++}
++
++class _TechnicianCardState extends State<_TechnicianCard> {
++  final TextEditingController _keyController = TextEditingController();
++  bool _busy = false;
++  String _error = '';
++
++  @override
++  void dispose() {
++    _keyController.dispose();
++    super.dispose();
++  }
++
++  Future<void> _activate() async {
++    final key = _keyController.text.replaceAll(RegExp(r'\s+'), '');
++    if (key.isEmpty || _busy) return;
++    setState(() {
++      _busy = true;
++      _error = '';
++    });
++    final message = await bind.mainActivateTechnician(key: key);
++    if (message.isEmpty) {
++      await bind.mainRelaunchAfterActivation();
++      exit(0);
++    }
++    if (!mounted) return;
++    setState(() {
++      _busy = false;
++      _error = translate(message);
++    });
++  }
++
++  Widget _line(String text) {
++    return Align(
++      alignment: Alignment.centerLeft,
++      child: Text(translate(text)),
++    ).marginOnly(left: _kContentHMargin, bottom: 6);
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    if (!bind.isIncomingOnly()) {
++      return _Card(title: 'tech_mode', children: [_line('tech_mode_active')]);
++    }
++    return _Card(title: 'tech_mode', children: [
++      _line('tech_mode_tip'),
++      Align(
++        alignment: Alignment.centerLeft,
++        child: SizedBox(
++          width: 320,
++          child: TextField(
++            controller: _keyController,
++            enabled: !_busy,
++            autocorrect: false,
++            decoration: InputDecoration(
++              labelText: translate('tech_key'),
++              errorText: _error.isEmpty ? null : _error,
++              errorMaxLines: 4,
++            ),
++            onSubmitted: (_) => _activate(),
++          ),
++        ),
++      ).marginOnly(left: _kContentHMargin, bottom: 10),
++      _Button(_busy ? 'tech_activating' : 'tech_activate', _activate,
++          enabled: !_busy),
++    ]);
++  }
++}
++
+ class _General extends StatefulWidget {
+   const _General({Key? key}) : super(key: key);
+ 
+@@ -423,6 +499,7 @@ class _GeneralState extends State<_General> {
+         if (!isWeb) record(context),
+         if (!isWeb) WaylandCard(),
+         other(),
++        if (isWindows) const _TechnicianCard(),
+         if (!bind.isIncomingOnly()) keyboardShortcuts(),
+       ],
+     ).marginOnly(bottom: _kListViewBottomMargin);
+diff --git a/src/flutter_ffi.rs b/src/flutter_ffi.rs
+index afc0d28..2a3c282 100644
+--- a/src/flutter_ffi.rs
++++ b/src/flutter_ffi.rs
+@@ -2223,6 +2223,23 @@ pub fn main_check_super_user_permission() -> bool {
+     check_super_user_permission()
+ }
+ 
++// PossoAtenderRemote: ativa o modo técnico (ver platform::windows::activate_technician).
++pub fn main_activate_technician(key: String) -> String {
++    #[cfg(windows)]
++    let message = crate::platform::windows::activate_technician(&key);
++    #[cfg(not(windows))]
++    let message = {
++        let _ = &key;
++        "tech_failed".to_owned()
++    };
++    message
++}
++
++pub fn main_relaunch_after_activation() {
++    #[cfg(windows)]
++    crate::platform::windows::relaunch_after_activation();
++}
++
+ pub fn main_get_unlock_pin() -> SyncReturn<String> {
+     SyncReturn(get_unlock_pin())
+ }
+diff --git a/src/lang/en.rs b/src/lang/en.rs
+index 97d78c7..58abb46 100644
+--- a/src/lang/en.rs
++++ b/src/lang/en.rs
+@@ -297,5 +297,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("login-wayland-drm-tip", "To access the Wayland login screen, try DRM screen capture or switch it to X11."),
+         ("unicode-input-tip", "Capture Unicode text sent by tools such as KeePassXC Auto-Type. Requires input source 1."),
+         ("desk_tip_click", "Your desktop can be accessed with this ID. Every connection has to be accepted on this computer."),
++        ("tech_mode", "Technician mode"),
++        ("tech_mode_tip", "For support staff only. Type the technician key generated in the panel to be able to connect to other computers."),
++        ("tech_mode_active", "Technician mode is active on this computer."),
++        ("tech_key", "Technician key"),
++        ("tech_activate", "Activate"),
++        ("tech_activating", "Activating..."),
++        ("tech_key_invalid", "Invalid technician key."),
++        ("tech_helper_missing", "A component of the program is missing. Run the installer again."),
++        ("tech_uac_denied", "Administrator permission was not granted. Nothing was changed."),
++        ("tech_failed", "The technician mode could not be activated. Try again."),
+     ].iter().cloned().collect();
+ }
+diff --git a/src/lang/pt_BR.rs b/src/lang/pt_BR.rs
+index dcc4876..4505a61 100644
+--- a/src/lang/pt_BR.rs
++++ b/src/lang/pt_BR.rs
+@@ -835,5 +835,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("unicode-input-tip", "Captura texto Unicode enviado por ferramentas como o KeePassXC Auto-Type. Requer a fonte de entrada 1."),
+         ("Remote terminal access requires an active desktop session", "O acesso remoto ao terminal requer uma sessão ativa da área de trabalho"),
+         ("desk_tip_click", "Seu computador pode ser acessado com este ID. Cada conexão precisa ser aceita neste computador."),
++        ("tech_mode", "Modo técnico"),
++        ("tech_mode_tip", "Somente para a equipe de suporte. Digite a chave de técnico gerada no painel para poder conectar em outros computadores."),
++        ("tech_mode_active", "O modo técnico está ativo neste computador."),
++        ("tech_key", "Chave de técnico"),
++        ("tech_activate", "Ativar"),
++        ("tech_activating", "Ativando..."),
++        ("tech_key_invalid", "Chave de técnico inválida."),
++        ("tech_helper_missing", "Falta um componente do programa. Rode o instalador de novo."),
++        ("tech_uac_denied", "A permissão de administrador não foi concedida. Nada foi alterado."),
++        ("tech_failed", "Não foi possível ativar o modo técnico. Tente de novo."),
+     ].iter().cloned().collect();
+ }
+diff --git a/src/lang/pt_PT.rs b/src/lang/pt_PT.rs
+index f9b27a1..11ba848 100644
+--- a/src/lang/pt_PT.rs
++++ b/src/lang/pt_PT.rs
+@@ -835,5 +835,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
+         ("unicode-input-tip", "Captura texto Unicode enviado por ferramentas como o KeePassXC Auto-Type. Requer a fonte de entrada 1."),
+         ("Remote terminal access requires an active desktop session", "O acesso remoto ao terminal requer uma sessão ativa do ambiente de trabalho"),
+         ("desk_tip_click", "O seu computador pode ser acedido com este ID. Cada ligação tem de ser aceite neste computador."),
++        ("tech_mode", "Modo técnico"),
++        ("tech_mode_tip", "Apenas para a equipa de suporte. Escreva a chave de técnico gerada no painel para poder ligar-se a outros computadores."),
++        ("tech_mode_active", "O modo técnico está ativo neste computador."),
++        ("tech_key", "Chave de técnico"),
++        ("tech_activate", "Ativar"),
++        ("tech_activating", "A ativar..."),
++        ("tech_key_invalid", "Chave de técnico inválida."),
++        ("tech_helper_missing", "Falta um componente do programa. Execute o instalador de novo."),
++        ("tech_uac_denied", "A permissão de administrador não foi concedida. Nada foi alterado."),
++        ("tech_failed", "Não foi possível ativar o modo técnico. Tente de novo."),
+     ].iter().cloned().collect();
+ }
+diff --git a/src/platform/windows.rs b/src/platform/windows.rs
+index 3ac8dad..5d86fa7 100644
+--- a/src/platform/windows.rs
++++ b/src/platform/windows.rs
+@@ -4149,6 +4149,78 @@ sc start {app_name}
+     }
+ }
+ 
++/// PossoAtenderRemote: troca a chave de técnico pelo modo técnico, chamando o
++/// auxiliar com elevação (UAC) e esperando o resultado. Devolve "" quando deu
++/// certo; senão, uma chave de tradução ou a mensagem do servidor.
++pub fn activate_technician(key: &str) -> String {
++    match activate_technician_impl(key) {
++        Ok(message) => message,
++        Err(err) => {
++            log::error!("Technician activation failed: {err}");
++            "tech_failed".to_owned()
++        }
++    }
++}
++
++fn activate_technician_impl(key: &str) -> ResultType<String> {
++    let key = key.trim();
++    // A chave vai na linha de comando do auxiliar: só o alfabeto da chave passa.
++    if key.is_empty()
++        || key.len() > 64
++        || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
++    {
++        return Ok("tech_key_invalid".to_owned());
++    }
++    let (_, dir, _, _) = get_install_info();
++    let helper = Path::new(&dir).join("PossoAtenderRemoteHelper.exe");
++    if !helper.exists() {
++        return Ok("tech_helper_missing".to_owned());
++    }
++    let pid = std::process::id();
++    let result = std::env::temp_dir().join(format!("par-activate-{pid}.ini"));
++    let _ = std::fs::remove_file(&result);
++    let params = format!(
++        "activate --key {key} --keep-pid {pid} --result \"{}\"",
++        result.display()
++    );
++    let process = match installer_shell::launch_elevated(&helper, &params, false) {
++        Ok(process) => process,
++        Err(err) => {
++            log::warn!("Technician activation not elevated: {err}");
++            return Ok("tech_uac_denied".to_owned());
++        }
++    };
++    let code = process.wait()?;
++    let message = read_helper_result_message(&result);
++    let _ = std::fs::remove_file(&result);
++    if code == 0 {
++        return Ok(String::new());
++    }
++    log::warn!("Technician activation refused, helper exit code {code}");
++    Ok(message.unwrap_or_else(|| "tech_failed".to_owned()))
++}
++
++// O auxiliar grava o resultado como INI em UTF-16 LE (formato que o instalador lê).
++fn read_helper_result_message(path: &Path) -> Option<String> {
++    let raw = std::fs::read(path).ok()?;
++    let units: Vec<u16> = raw
++        .chunks_exact(2)
++        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
++        .collect();
++    let text = String::from_utf16_lossy(&units);
++    text.lines()
++        .map(|line| line.trim_start_matches('\u{feff}').trim())
++        .find_map(|line| line.strip_prefix("message="))
++        .map(|message| message.trim().to_owned())
++        .filter(|message| !message.is_empty())
++}
++
++/// PossoAtenderRemote: depois da ativação o modo só muda ao iniciar — abre uma
++/// janela nova (e o ícone da bandeja); quem chama encerra a atual.
++pub fn relaunch_after_activation() {
++    run_after_run_cmds(false);
++}
++
+ fn run_after_run_cmds(silent: bool) {
+     let (_, _, _, exe) = get_install_info();
+     if !silent {
