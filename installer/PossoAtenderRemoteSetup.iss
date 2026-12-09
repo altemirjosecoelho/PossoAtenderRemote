@@ -9,7 +9,7 @@
 ;  ("Adicionar ou remover programas"), por isso este instalador não cria uma.
 ;
 ;  Silencioso: PossoAtenderRemoteSetup.exe /VERYSILENT
-;  Compilar:   ISCC /DAppVersion=0.4.0 /DBuildDir=..\build installer\PossoAtenderRemoteSetup.iss
+;  Compilar:   ISCC /DAppVersion=0.4.1 /DBuildDir=..\build installer\PossoAtenderRemoteSetup.iss
 ;  BuildDir contém: client\ (programa compilado), PossoAtenderRemoteHelper.exe, icon.ico
 ; =============================================================================
 
@@ -125,13 +125,12 @@ begin
     Exit;
   end;
 
-  if ResultId <> '' then begin
-    WizardForm.FinishedHeadingLabel.Caption := 'ID deste computador:' + #13#10 + FormatId(ResultId);
-    Text := 'Informe este número ao seu suporte.';
-  end else begin
-    WizardForm.FinishedHeadingLabel.Caption := 'PossoAtenderRemote instalado';
-    Text := '';
-  end;
+  { O ID não aparece aqui de propósito: quem o lê nesta tela informa o número
+    antes de abrir o programa. Concluir abre o programa, que mostra o ID. }
+  WizardForm.FinishedHeadingLabel.Caption := 'PossoAtenderRemote instalado';
+  Text := 'Clique em Concluir: o programa abre e mostra o ID deste computador. ' +
+    'Informe esse número ao seu suporte.';
+  WizardForm.RunList.Visible := False;
   if ResultTechnician then
     Text := Text + #13#10 + #13#10 + 'O modo técnico continua ativo: este computador pode conectar a outros.'
   else
